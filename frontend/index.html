@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Your Text, Your Style</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, Arial; background:#0b1220; color:#e7ecf3; margin:0; }
+    .wrap { max-width: 980px; margin: 40px auto; padding: 0 16px; }
+    .card { background: #111a2e; border: 1px solid #1f2a44; border-radius: 16px; padding: 20px; box-shadow: 0 10px 25px rgba(0,0,0,.25); }
+    h1 { font-size: 28px; margin: 0 0 10px; }
+    p.muted { color:#a6b3cc; margin-top:0; }
+    label { display:block; font-weight:600; margin-top:16px; }
+    textarea, input[type="text"], select { width:100%; background:#0b1427; color:#e7ecf3; border:1px solid #243154; border-radius:10px; padding:12px; font-size:14px; }
+    input[type="file"] { margin-top:8px; }
+    .row { display:flex; gap:16px; }
+    .row > div { flex:1; }
+    button { margin-top:20px; padding:12px 18px; border-radius:12px; border:1px solid #3a58a9; background:#2a4180; color:white; font-weight:700; cursor:pointer; }
+    button:disabled { opacity:.5; cursor:not-allowed; }
+    .small { font-size:12px; color:#93a4c6; }
+    .success { color:#7dffa3; font-weight:600; }
+    .error { color:#ff8ca1; font-weight:600; }
+    .footer { margin-top: 16px; font-size: 12px; color: #a6b3cc; }
+    .preview { white-space: pre-wrap; background:#0d162c; border:1px dashed #2d417b; padding:12px; border-radius:10px; max-height:220px; overflow:auto; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>Your Text, Your Style</h1>
+      <p class="muted">Turn bulk text or markdown into a styled PowerPoint that matches your uploaded template. No images are generated; we only reuse assets that already exist in the template.</p>
+
+      <form id="genForm">
+        <label>Input text or markdown</label>
+        <textarea id="inputText" rows="10" placeholder="Paste long-form text, notes, or markdown..."></textarea>
+
+        <div class="row">
+          <div>
+            <label>Optional guidance (tone / use case)</label>
+            <input id="guidance" type="text" placeholder="e.g., 'turn into an investor pitch deck'"/>
+          </div>
+          <div>
+            <label>LLM provider</label>
+            <select id="provider">
+              <option value="openai">OpenAI</option>
+              <option value="anthropic">Anthropic</option>
+              <option value="gemini">Gemini</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="row">
+          <div>
+            <label>LLM API key <span class="small">(never stored or logged)</span></label>
+            <input id="apiKey" type="text" placeholder="Paste your API key..."/>
+          </div>
+          <div>
+            <label>PowerPoint template or presentation (.pptx / .potx)</label>
+            <input id="pptx" type="file" accept=".pptx,.potx"/>
+          </div>
+        </div>
+
+        <div class="row">
+          <div>
+            <button id="outlineBtn" type="button">Preview slide outline</button>
+          </div>
+          <div>
+            <button id="submitBtn" type="submit">Generate .pptx</button>
+          </div>
+        </div>
+
+        <div id="status" class="small"></div>
+        <div id="outline" class="preview" style="display:none;"></div>
+
+        <div class="footer">
+          We never store your text, files, or API key. Everything is processed in-memory per request.
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const form = document.getElementById('genForm');
+    const submitBtn = document.getElementById('submitBtn');
+    const outlineBtn = document.getElementById('outlineBtn');
+    const statusEl = document.getElementById('status');
+    const outlineEl = document.getElementById('outline');
+
+    function setStatus(msg, ok=false, err=false) {
+      statusEl.textContent = msg;
+      statusEl.className = 'small ' + (ok ? 'success' : err ? 'error' : '');
+    }
+
+    outlineBtn.addEventListener('click', async () => {
+      const text = document.getElementById('inputText').value.trim();
+      const guidance = document.getElementById('guidance').value.trim();
+      const provider = document.getElementById('provider').value;
+      const apiKey = document.getElementById('apiKey').value.trim();
+
+      if (!text) return setStatus('Please paste some input text.', false, true);
+      if (!apiKey) return setStatus('Please provide your API key.', false, true);
+
+      setStatus('Generating outline...', false, false);
+      outlineEl.style.display = 'none';
+      outlineEl.textContent = '';
+
+      const fd = new FormData();
+      fd.append('text', text);
+      fd.append('provider', provider);
+      fd.append('api_key', apiKey);
+      if (guidance) fd.append('guidance', guidance);
+
+      try {
+        const res = await fetch('/api/outline', { method: 'POST', body: fd });
+        if (!res.ok) throw new Error('Outline failed');
+        const data = await res.json();
+        outlineEl.textContent = JSON.stringify(data, null, 2);
+        outlineEl.style.display = 'block';
+        setStatus('Outline ready. Review and then generate.', true, false);
+      } catch (e) {
+        setStatus('Error generating outline. ' + e.message, false, true);
+      }
+    });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const text = document.getElementById('inputText').value.trim();
+      const guidance = document.getElementById('guidance').value.trim();
+      const provider = document.getElementById('provider').value;
+      const apiKey = document.getElementById('apiKey').value.trim();
+      const file = document.getElementById('pptx').files[0];
+
+      if (!text) return setStatus('Please paste some input text.', false, true);
+      if (!apiKey) return setStatus('Please provide your API key.', false, true);
+      if (!file) return setStatus('Please upload a .pptx or .potx file.', false, true);
+
+      submitBtn.disabled = true;
+      outlineBtn.disabled = true;
+      setStatus('Generating presentation...');
+
+      const fd = new FormData();
+      fd.append('text', text);
+      fd.append('provider', provider);
+      fd.append('api_key', apiKey);
+      if (guidance) fd.append('guidance', guidance);
+      fd.append('template', file);
+
+      try {
+        const res = await fetch('/api/generate', { method: 'POST', body: fd });
+        if (!res.ok) throw new Error('Failed to generate presentation');
+        const blob = await res.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'your-text-your-style.pptx';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setStatus('Download started.', true, false);
+      } catch (e) {
+        setStatus('Error: ' + e.message, false, true);
+      } finally {
+        submitBtn.disabled = false;
+        outlineBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
